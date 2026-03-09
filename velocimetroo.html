@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioSpeed - Velocímetro</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --accent-color: #38bdf8;
+            --text-main: #f8fafc;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            text-align: center;
+            width: 90%;
+        }
+
+        .label {
+            font-size: 1.2rem;
+            color: var(--accent-color);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        #speed {
+            font-size: 8rem;
+            font-weight: bold;
+            margin: -10px 0;
+        }
+
+        .unit {
+            font-size: 1.5rem;
+            margin-bottom: 40px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+            border-top: 1px solid #334155;
+            padding-top: 20px;
+        }
+
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: 600;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            opacity: 0.7;
+        }
+
+        .status {
+            position: fixed;
+            bottom: 20px;
+            font-size: 0.7rem;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="label">Velocidade</div>
+        <div id="speed">0</div>
+        <div class="unit">km/h</div>
+
+        <div class="stats-grid">
+            <div class="stat-box">
+                <span id="top-speed" class="stat-value">0</span>
+                <span class="stat-label">TOP SPEED (KM/H)</span>
+            </div>
+            <div class="stat-box">
+                <span id="distance" class="stat-value">0.00</span>
+                <span class="stat-label">DISTÂNCIA (KM)</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="status" class="status">Aguardando sinal do GPS...</div>
+
+    <script>
+        let topSpeed = 0;
+        let totalDistance = 0;
+        let lastCoords = null;
+
+        const speedElement = document.getElementById('speed');
+        const topSpeedElement = document.getElementById('top-speed');
+        const distanceElement = document.getElementById('distance');
+        const statusElement = document.getElementById('status');
+
+        // Função para calcular distância entre dois pontos (Fórmula de Haversine)
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Raio da Terra em km
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        if ('geolocation' in navigator) {
+            navigator.geolocation.watchPosition((position) => {
+                const coords = position.coords;
+                
+                // 1. Velocidade (converte m/s para km/h)
+                // Se o speed for null (comum em repouso), assume 0
+                let currentSpeedMps = coords.speed || 0;
+                let currentSpeedKmh = Math.round(currentSpeedMps * 3.6);
+                
+                if (currentSpeedKmh < 0) currentSpeedKmh = 0;
+
+                speedElement.innerText = currentSpeedKmh;
+
+                // 2. Top Speed
+                if (currentSpeedKmh > topSpeed) {
+                    topSpeed = currentSpeedKmh;
+                    topSpeedElement.innerText = topSpeed;
+                }
+
+                // 3. Distância Percorrida
+                if (lastCoords) {
+                    const dist = calculateDistance(
+                        lastCoords.latitude, lastCoords.longitude,
+                        coords.latitude, coords.longitude
+                    );
+                    
+                    // Filtro simples para ignorar imprecisões do GPS (drift)
+                    if (currentSpeedKmh > 2) {
+                        totalDistance += dist;
+                        distanceElement.innerText = totalDistance.toFixed(2);
+                    }
+                }
+                
+                lastCoords = coords;
+                statusElement.innerText = "GPS Ativo";
+
+            }, (error) => {
+                statusElement.innerText = "Erro: " + error.message;
+            }, {
+                enableHighAccuracy: true, // Força o uso do GPS
+                maximumAge: 1000,
+                timeout: 5000
+            });
+        } else {
+            statusElement.innerText = "GPS não suportado pelo navegador.";
+        }
+    </script>
+</body>
+</html>
